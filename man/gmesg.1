@@ -243,6 +243,8 @@ tmux/screen with passthrough enabled.
 .TP
 .B enter
 Send the composed message (and any pending attachments).
+If the message is only q or /q (ignoring surrounding whitespace), quit
+without sending the message or attachments.
 .TP
 .B ctrl-t
 Attach a file: prompts for a path, with tab-completion.

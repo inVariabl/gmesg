@@ -372,6 +372,10 @@ func (m Model) handleThreadInsertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.attachInput.Focus()
 	case "enter":
 		text := strings.TrimSpace(m.compose.Value())
+		if text == "q" || text == "/q" {
+			m.ipcClient.Close()
+			return m, tea.Quit
+		}
 		if text == "" && len(m.pendingAttachments) == 0 {
 			return m, nil
 		}

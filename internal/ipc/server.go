@@ -1,7 +1,6 @@
 package ipc
 
 import (
-	"bufio"
 	"encoding/json"
 	"net"
 	"os"
@@ -88,11 +87,11 @@ func (s *Server) handleConn(cc *clientConn) {
 		s.mu.Unlock()
 	}()
 
-	scanner := bufio.NewScanner(cc.conn)
-	for scanner.Scan() {
+	decoder := json.NewDecoder(cc.conn)
+	for {
 		var req Request
-		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
-			continue
+		if err := decoder.Decode(&req); err != nil {
+			return
 		}
 		// Each request is handled in its own goroutine, so that a request
 		// awaiting a slow phone does not delay the requests behind it.

@@ -1,10 +1,10 @@
 package ipc
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 )
@@ -16,7 +16,7 @@ var ErrClosed = errors.New("connection to the daemon closed")
 type Client struct {
 	conn      net.Conn
 	enc       *json.Encoder
-	scanner   *bufio.Scanner
+	dec       *json.Decoder
 	mu        sync.Mutex
 	nextID    int
 	pending   map[int]chan Response
@@ -24,6 +24,7 @@ type Client struct {
 	Events    chan Event
 	done      chan struct{}
 	closeOnce sync.Once
+	readErr   error // Written before done is closed; read only after done closes.
 }
 
 func Dial(socketPath string) (*Client, error) {
@@ -34,7 +35,7 @@ func Dial(socketPath string) (*Client, error) {
 	c := &Client{
 		conn:    conn,
 		enc:     json.NewEncoder(conn),
-		scanner: bufio.NewScanner(conn),
+		dec:     json.NewDecoder(conn),
 		pending: make(map[int]chan Response),
 		Events:  make(chan Event, 128),
 		done:    make(chan struct{}),
@@ -45,10 +46,14 @@ func Dial(socketPath string) (*Client, error) {
 
 func (c *Client) readLoop() {
 	defer close(c.done)
-	for c.scanner.Scan() {
+	defer c.Close()
+	for {
 		var msg json.RawMessage
-		if err := json.Unmarshal(c.scanner.Bytes(), &msg); err != nil {
-			continue
+		if err := c.dec.Decode(&msg); err != nil {
+			if !errors.Is(err, io.EOF) {
+				c.readErr = err
+			}
+			return
 		}
 		var evt Event
 		if json.Unmarshal(msg, &evt) == nil && evt.Event != "" {
@@ -101,11 +106,14 @@ func (c *Client) Call(method string, params, result any) error {
 	}()
 
 	req := Request{ID: id, Method: method, Params: paramsBytes}
-	func() {
+	err := func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.enc.Encode(req)
+		return c.enc.Encode(req)
 	}()
+	if err != nil {
+		return fmt.Errorf("%w: write request: %w", ErrClosed, err)
+	}
 
 	var resp Response
 	select {
@@ -116,6 +124,9 @@ func (c *Client) Call(method string, params, result any) error {
 		select {
 		case resp = <-ch:
 		default:
+			if c.readErr != nil {
+				return fmt.Errorf("%w: read response: %w", ErrClosed, c.readErr)
+			}
 			return ErrClosed
 		}
 	}

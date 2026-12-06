@@ -124,6 +124,7 @@ func runDaemon() error {
 		case *gmproto.RevokePairData:
 			reportFatal(fmt.Errorf("the phone revoked this pairing -- run \"gmesg pair\" again"))
 		case *gmproto.Conversation:
+			gmclient.RestoreConversationID(v)
 			n.mu.Lock()
 			n.conversations[v.GetConversationID()] = v
 			n.mu.Unlock()
@@ -135,6 +136,7 @@ func runDaemon() error {
 			if v.IsOld {
 				return
 			}
+			gmclient.RestoreMessageIDs(v.Message)
 			n.handleMessage(v.Message)
 			msgJSON, err := protojson.Marshal(v.Message)
 			if err == nil {
@@ -303,6 +305,7 @@ func (n *notifier) fetchConversations() ([]*gmproto.Conversation, error) {
 	convs := resp.GetConversations()
 	n.mu.Lock()
 	for _, conv := range convs {
+		gmclient.RestoreConversationID(conv)
 		n.conversations[conv.GetConversationID()] = conv
 	}
 	n.mu.Unlock()
@@ -321,6 +324,7 @@ func (n *notifier) getConversation(convID string) *gmproto.Conversation {
 		n.logger.Warn().Err(err).Str("conversation_id", convID).Msg("Failed to fetch conversation for notification")
 		return nil
 	}
+	gmclient.RestoreConversationID(conv)
 	n.mu.Lock()
 	n.conversations[convID] = conv
 	n.mu.Unlock()
@@ -435,6 +439,9 @@ func (n *notifier) handleFetchMessages(params json.RawMessage) (json.RawMessage,
 		return nil, err
 	}
 	msgs := resp.GetMessages()
+	for _, m := range msgs {
+		gmclient.RestoreMessageIDs(m)
+	}
 	for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
 		msgs[i], msgs[j] = msgs[j], msgs[i]
 	}

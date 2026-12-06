@@ -26,6 +26,7 @@ func ResolveConversation(client *libgm.Client, phones []string) (*gmproto.Conver
 	if err != nil {
 		return nil, fmt.Errorf("get or create conversation: %w", err)
 	}
+	RestoreConversationID(resp.GetConversation())
 	if resp.GetConversation().GetConversationID() == "" {
 		return nil, fmt.Errorf("no conversation returned for %s (status: %s)", strings.Join(phones, ", "), resp.GetStatus())
 	}

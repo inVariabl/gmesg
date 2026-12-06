@@ -56,7 +56,7 @@ func (m Model) View() string {
 		case m.focus == focusList:
 			status = "j/k/gg/G navigate · enter open · / search · n new conversation · q quit"
 		case m.reacting:
-			status = "-- REACT -- h/l or 1-8 choose · enter send · esc cancel"
+			status = "-- REACT -- h/l or 1-0 choose · enter send · esc cancel"
 		case m.attaching:
 			status = "-- ATTACH -- enter confirm path · esc cancel"
 		case m.threadMode == modeNormal:

@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,5 +115,73 @@ func TestHandleAttachKeyTabCompletionMovesCursorToEnd(t *testing.T) {
 	}
 	if got := model.attachInput.Position(); got != len(want) {
 		t.Fatalf("attachInput cursor position = %d, want %d (end of value)", got, len(want))
+	}
+}
+
+func TestAttachCompletionCyclesCandidates(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"alpha", "beta"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(nil, "", nil)
+	m.attaching = true
+	m.attachInput.Focus()
+	partial := dir + "/"
+	m.attachInput.SetValue(partial)
+	for i, want := range []string{partial, partial + "alpha/", partial + "beta/", partial + "alpha/"} {
+		updated, _ := m.handleAttachKey(tea.KeyMsg{Type: tea.KeyTab})
+		m = updated.(Model)
+		if got := m.attachInput.Value(); got != want {
+			t.Fatalf("Tab %d: value = %q, want %q", i+1, got, want)
+		}
+		if i > 0 && m.attachInput.Position() != len(want) {
+			t.Fatalf("Tab %d: cursor is not at end of value", i+1)
+		}
+	}
+	if m.status != "alpha/  beta/" {
+		t.Fatalf("candidate list = %q", m.status)
+	}
+}
+
+func TestAttachCompletionResetsAfterEditing(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"alpha", "beta"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(nil, "", nil)
+	m.attachInput.Focus()
+	m.attachInput.SetValue(dir + "/")
+	m.attachInput.CursorEnd()
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyTab},
+		{Type: tea.KeyRunes, Runes: []rune("b")},
+		{Type: tea.KeyTab},
+	} {
+		updated, _ := m.handleAttachKey(key)
+		m = updated.(Model)
+	}
+	if want := filepath.Join(dir, "beta"); m.attachInput.Value() != want {
+		t.Fatalf("edited completion = %q, want %q", m.attachInput.Value(), want)
+	}
+	if m.attachMatches != nil || m.status != "" {
+		t.Fatal("editing did not clear the previous candidate list")
+	}
+}
+
+func TestAttachCompletionClearsOnExit(t *testing.T) {
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyEnter}} {
+		m := New(nil, "", nil)
+		m.attaching = true
+		m.attachMatches = []string{"alpha", "beta"}
+		m.status = strings.Join(m.attachMatches, "  ")
+		updated, _ := m.handleAttachKey(key)
+		m = updated.(Model)
+		if m.attaching || m.attachMatches != nil || m.status != "" {
+			t.Fatalf("%s did not clear attachment completion", key.String())
+		}
 	}
 }

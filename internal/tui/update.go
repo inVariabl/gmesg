@@ -398,6 +398,13 @@ func (m Model) handleThreadInsertKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleAttachKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if msg.String() != "tab" {
+		if m.attachMatches != nil {
+			m.status = ""
+		}
+		m.attachMatches = nil
+		m.attachMatchIdx = -1
+	}
 	switch msg.String() {
 	case "esc":
 		m.attaching = false
@@ -421,6 +428,12 @@ func (m Model) handleAttachKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.pendingAttachments = append(m.pendingAttachments, path)
 		return m, nil
 	case "tab":
+		if len(m.attachMatches) > 0 {
+			m.attachMatchIdx = (m.attachMatchIdx + 1) % len(m.attachMatches)
+			m.attachInput.SetValue(m.attachMatches[m.attachMatchIdx])
+			m.attachInput.CursorEnd()
+			return m, nil
+		}
 		partial := expandPath(strings.TrimSpace(m.attachInput.Value()))
 		if partial == "" {
 			partial = "."
@@ -429,25 +442,23 @@ func (m Model) handleAttachKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(matches) == 0 {
 			return m, nil
 		}
-		if len(matches) == 1 {
-			completed := matches[0]
-			info, err := os.Stat(completed)
-			if err == nil && info.IsDir() {
-				completed += "/"
-			}
-			m.attachInput.SetValue(completed)
-			m.attachInput.CursorEnd()
-			return m, nil
-		}
 		var names []string
-		for _, p := range matches {
+		for i, p := range matches {
 			base := filepath.Base(p)
 			info, err := os.Stat(p)
 			if err == nil && info.IsDir() {
 				base += "/"
+				matches[i] += "/"
 			}
 			names = append(names, base)
 		}
+		if len(matches) == 1 {
+			m.attachInput.SetValue(matches[0])
+			m.attachInput.CursorEnd()
+			return m, nil
+		}
+		m.attachMatches = matches
+		m.attachMatchIdx = -1
 		m.status = strings.Join(names, "  ")
 		return m, nil
 	}

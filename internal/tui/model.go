@@ -59,6 +59,8 @@ type Model struct {
 
 	attaching          bool
 	attachInput        textinput.Model
+	attachMatches      []string
+	attachMatchIdx     int
 	pendingAttachments []string
 
 	startingConv      bool
